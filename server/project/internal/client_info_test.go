@@ -46,20 +46,21 @@ func TestProviderAuthRequirements(t *testing.T) {
 	}
 }
 
-// TestZoneAdmission 覆盖未配置和维护中的区服，注册登录使用相同准入条件。
+// TestZoneAdmission 验证平台仅校验 serverID 非零，不依赖平台侧区服开服目录拦截注册/登录。
 func TestZoneAdmission(t *testing.T) {
 	repo := NewMemoryRepository()
 	if err := repo.Init("test", "test"); err != nil {
 		t.Fatal(err)
 	}
 	p := &ProjectActor{projectID: "test", repo: repo}
-	repo.servers[1] = store.Server{ID: 1, Open: false}
-	for id, want := range map[uint32]store.ErrCode{1: store.ErrCodeUnauthorized, 2: store.ErrCodeServerNotFound} {
-		v, _ := p.onLogin(&LoginReq{ServerID: id})
-		a, _ := p.onCreateAccount(&CreateAccountReq{ServerID: id})
-		if v.(*LoginResp).Code != want || a.(*CreateAccountResp).Code != want {
-			t.Fatalf("zone %d admission mismatch", id)
-		}
+	v, _ := p.onLogin(&LoginReq{ServerID: 0})
+	a, _ := p.onCreateAccount(&CreateAccountReq{ServerID: 0})
+	if v.(*LoginResp).Code != store.ErrCodeParam || a.(*CreateAccountResp).Code != store.ErrCodeParam {
+		t.Fatalf("zero serverId should return ErrCodeParam")
+	}
+	a2, _ := p.onCreateAccount(&CreateAccountReq{Account: "u1", Password: "pw", ServerID: 2})
+	if a2.(*CreateAccountResp).Code != store.ErrCodeOK {
+		t.Fatalf("unlisted serverId should be allowed by platform, got %v", a2.(*CreateAccountResp).Code)
 	}
 }
 

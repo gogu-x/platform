@@ -54,27 +54,10 @@ func (p *ProjectActor) authProvider(raw string, info *store.ClientInfo) (channel
 	return provider, cfg, nil
 }
 
-// serverAccess 仅使用 GMT 发布的区服目录，查询失败时禁止绕过维护。
-func (p *ProjectActor) serverAccess(id uint32) ([]store.Server, store.ErrCode) {
-	servers, err := p.repo.ListServers()
-	if err != nil {
-		return nil, store.ErrCodeInternal
-	}
-	for _, srv := range servers {
-		if srv.ID == id {
-			if !srv.Open {
-				return nil, store.ErrCodeUnauthorized
-			}
-			return servers, store.ErrCodeOK
-		}
-	}
-	return nil, store.ErrCodeServerNotFound
-}
-
 func (p *ProjectActor) onCreateAccount(msg interface{}) (interface{}, error) {
 	req := msg.(*CreateAccountReq)
-	if _, code := p.serverAccess(req.ServerID); code != store.ErrCodeOK {
-		return &CreateAccountResp{Code: code}, nil
+	if req.ServerID == 0 {
+		return &CreateAccountResp{Code: store.ErrCodeParam}, nil
 	}
 	provider, cfg, err := p.authProvider(req.ChannelCode, req.ClientInfo)
 	if err != nil {
@@ -110,10 +93,6 @@ func (p *ProjectActor) onLogin(msg interface{}) (interface{}, error) {
 	req := msg.(*LoginReq)
 	if req.ServerID == 0 {
 		return &LoginResp{Code: store.ErrCodeParam, Reason: store.ResultServerRequired}, nil
-	}
-	servers, access := p.serverAccess(req.ServerID)
-	if access != store.ErrCodeOK {
-		return &LoginResp{Code: access}, nil
 	}
 	provider, chCfg, err := p.authProvider(req.ChannelCode, req.ClientInfo)
 	if err != nil {
@@ -158,7 +137,7 @@ func (p *ProjectActor) onLogin(msg interface{}) (interface{}, error) {
 		return &LoginResp{Code: store.ErrCodeInternal}, err
 	}
 
-	why := CheckDenied(meta, servers, acc)
+	why := CheckDenied(meta, nil, acc)
 	now := store.FormatStamp(time.Now())
 	result := store.ResultLoginSuccess
 	if why != "" {
