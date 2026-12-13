@@ -3,7 +3,6 @@ pipeline {
     options {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
-        timestamps()
     }
     parameters {
         string(name: 'BRANCH', defaultValue: '', trim: true, description: '留空使用 Jenkins SCM 配置的分支')
