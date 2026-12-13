@@ -45,7 +45,7 @@ pipeline {
                     set -eu
                     docker build -t "$NAMESPACE/platform-server:$VERSION" server
                     docker build -t "$NAMESPACE/platform-account:$VERSION" --build-arg APP=account-platform --build-arg BUILD_ENV="$BUILD_ENV" web
-                    docker build -t "$NAMESPACE/platform-center:$VERSION" --build-arg APP=project-center --build-arg BUILD_ENV="$BUILD_ENV" --build-arg VITE_ACCOUNT_PLATFORM_URL="$ACCOUNT_URL" --build-arg VITE_GMT_URL="$GMT_URL" web
+                    docker build -t "$NAMESPACE/platform-center:$VERSION" --build-arg APP=project-center --build-arg BUILD_ENV="$BUILD_ENV" --build-arg VITE_ACCOUNT_PLATFORM_URL="${ACCOUNT_URL:-}" --build-arg VITE_GMT_URL="${GMT_URL:-}" web
                 '''
             }
         }
@@ -94,7 +94,7 @@ pipeline {
                 if [ -n "$VERSION" ]; then
                     for svc in $SERVICES; do
                         docker rmi "$NAMESPACE/$svc:$VERSION" || true
-                        if [ "$PUSH_IMAGE" = true ]; then
+                        if [ "${PUSH_IMAGE:-false}" = true ]; then
                             docker rmi "$NAMESPACE/$svc:$PREFIX-latest" || true
                         fi
                     done
