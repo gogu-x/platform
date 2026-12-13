@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gogu-x/platform/store"
+	"github.com/gogu-x/tree/tlog"
 )
 
 // VXProvider implements the WeChat MiniGame ("vx") channel:
@@ -31,44 +33,74 @@ func (p *VXProvider) UsesLocalAccount() bool { return false }
 
 func (p *VXProvider) CheckAuth(cfg *store.ChannelConfig, loadMeta func() (*store.ProjectMeta, error)) error {
 	if cfg == nil {
+		tlog.Warn("[platform/vx] CheckAuth rejected: vx channel config not found")
 		return ErrInvalidCredential
 	}
 	meta, err := loadMeta()
 	if err != nil {
+		tlog.Warn("[platform/vx] CheckAuth rejected: loadMeta err=%v", err)
 		return err
 	}
-	if meta == nil || !meta.Enabled || len(meta.Login) <= store.LoginWeChat || !meta.Login[store.LoginWeChat] {
+	if meta == nil || !meta.Enabled {
+		tlog.Warn("[platform/vx] CheckAuth rejected: project disabled (metaNil=%v)", meta == nil)
+		return ErrInvalidCredential
+	}
+	if len(meta.Login) <= store.LoginWeChat || !meta.Login[store.LoginWeChat] {
+		tlog.Warn("[platform/vx] CheckAuth rejected: wechat login switch disabled (login=%v)", meta.Login)
 		return ErrInvalidCredential
 	}
 	return nil
 }
 
 func (p *VXProvider) AuthLogin(ctx context.Context, cfg *store.ChannelConfig, req LoginPayload) (*AuthIdentity, error) {
-	if cfg == nil || !cfg.Enabled || strings.TrimSpace(req.Code) == "" || len(req.Code) > 512 {
+	if cfg == nil || !cfg.Enabled {
+		tlog.Warn("[platform/vx] AuthLogin rejected: channel missing or disabled")
+		return nil, ErrInvalidCredential
+	}
+	if strings.TrimSpace(req.Code) == "" || len(req.Code) > 512 {
+		tlog.Warn("[platform/vx] AuthLogin rejected: invalid auth code len=%d", len(req.Code))
 		return nil, ErrInvalidCredential
 	}
 	appID := strings.TrimSpace(ExtraValue(cfg, "wxAppId"))
 	secret := strings.TrimSpace(ExtraValue(cfg, "wxAppSecret"))
 	if appID == "" || secret == "" {
+		tlog.Warn("[platform/vx] AuthLogin rejected: missing config hasAppId=%v hasAppSecret=%v", appID != "", secret != "")
 		return nil, ErrInvalidCredential
 	}
 	q := url.Values{"appid": {appID}, "secret": {secret}, "js_code": {req.Code}, "grant_type": {"authorization_code"}}
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.weixin.qq.com/sns/jscode2session?"+q.Encode(), nil)
 	if err != nil {
+		tlog.Warn("[platform/vx] jscode2session build request failed: appId=%s", appID)
 		return nil, ErrInvalidCredential
 	}
 	client := http.Client{Timeout: 3 * time.Second, Transport: p.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(r)
-	// Transport errors can contain the full URL with credentials.
+	// Transport errors can contain the full URL with credentials; only log the underlying error without URL.
 	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			tlog.Warn("[platform/vx] jscode2session request failed: appId=%s op=%s err=%v", appID, ue.Op, ue.Err)
+		} else {
+			tlog.Warn("[platform/vx] jscode2session request failed: appId=%s errType=%T", appID, err)
+		}
 		return nil, ErrInvalidCredential
 	}
 	defer resp.Body.Close()
 	var result struct {
 		OpenID  string `json:"openid"`
 		ErrCode int    `json:"errcode"`
+		ErrMsg  string `json:"errmsg"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&result) != nil || result.ErrCode != 0 || len(result.OpenID) < 4 {
+	if resp.StatusCode != http.StatusOK {
+		tlog.Warn("[platform/vx] jscode2session failed: appId=%s httpStatus=%d", appID, resp.StatusCode)
+		return nil, ErrInvalidCredential
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&result); err != nil {
+		tlog.Warn("[platform/vx] jscode2session decode failed: appId=%s err=%v", appID, err)
+		return nil, ErrInvalidCredential
+	}
+	if result.ErrCode != 0 || len(result.OpenID) < 4 {
+		tlog.Warn("[platform/vx] jscode2session rejected: appId=%s errcode=%d errmsg=%s openIdLen=%d", appID, result.ErrCode, result.ErrMsg, len(result.OpenID))
 		return nil, ErrInvalidCredential
 	}
 	id := result.OpenID

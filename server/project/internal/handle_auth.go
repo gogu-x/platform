@@ -8,6 +8,7 @@ import (
 
 	"github.com/gogu-x/platform/channel"
 	"github.com/gogu-x/platform/store"
+	"github.com/gogu-x/tree/tlog"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -33,13 +34,16 @@ func (p *ProjectActor) authProvider(raw string, info *store.ClientInfo) (channel
 	}
 	provider, err := registry.Resolve(raw)
 	if err != nil {
+		tlog.Warn("[platform/auth] project=%s resolve channel=%q failed: %v", p.projectID, raw, err)
 		return nil, nil, err
 	}
 	cfg, err := p.repo.GetChannel(provider.Code())
 	if err != nil && !errors.Is(err, ErrNotFound) {
+		tlog.Warn("[platform/auth] project=%s load channel=%s failed: %v", p.projectID, provider.Code(), err)
 		return nil, nil, err
 	}
 	if cfg != nil && !cfg.Enabled {
+		tlog.Warn("[platform/auth] project=%s channel=%s disabled", p.projectID, provider.Code())
 		return nil, nil, channel.ErrInvalidCredential
 	}
 	if err := provider.CheckAuth(cfg, func() (*store.ProjectMeta, error) {
@@ -195,17 +199,20 @@ func (p *ProjectActor) onGetServerAccounts(msg interface{}) (interface{}, error)
 	req := msg.(*GetServerAccountsReq)
 	provider, cfg, err := p.authProvider(req.ChannelCode, nil)
 	if err != nil {
+		tlog.Warn("[platform/auth] project=%s GetServerAccounts rejected by authProvider: channel=%q err=%v", p.projectID, req.ChannelCode, err)
 		return nil, nil
 	}
 	account := req.Account
 	if !provider.UsesLocalAccount() {
 		ident, err := provider.AuthLogin(context.Background(), cfg, channel.LoginPayload{Code: req.Code})
 		if err != nil {
+			tlog.Warn("[platform/auth] project=%s GetServerAccounts rejected by AuthLogin: channel=%s err=%v", p.projectID, provider.Code(), err)
 			return nil, nil
 		}
 		account = ident.Account
 	}
 	if account == "" {
+		tlog.Warn("[platform/auth] project=%s GetServerAccounts rejected: empty account channel=%s", p.projectID, provider.Code())
 		return nil, nil
 	}
 	return p.repo.GetServerAccounts(provider.Code(), account)
