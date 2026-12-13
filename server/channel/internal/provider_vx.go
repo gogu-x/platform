@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -49,8 +48,7 @@ func (p *VXProvider) AuthLogin(ctx context.Context, cfg *store.ChannelConfig, re
 		return nil, ErrInvalidCredential
 	}
 	appID := strings.TrimSpace(ExtraValue(cfg, "wxAppId"))
-	// Never return the secret in channel configuration or snapshots.
-	secret := os.Getenv("WX_APP_SECRET_" + appID)
+	secret := strings.TrimSpace(ExtraValue(cfg, "wxAppSecret"))
 	if appID == "" || secret == "" {
 		return nil, ErrInvalidCredential
 	}

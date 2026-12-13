@@ -99,11 +99,11 @@ func TestChannelAuth(t *testing.T) {
 	}
 	cfg.Enabled = true
 	repo.channels["vx"] = cfg
-	t.Setenv("WX_APP_SECRET_wxTest", "")
 	if login("login").Code != store.ErrCodeUnauthorized {
 		t.Fatal("accepted missing secret")
 	}
-	t.Setenv("WX_APP_SECRET_wxTest", "test-only")
+	cfg.Extras = append(cfg.Extras, store.ChannelExtra{Key: "wxAppSecret", Value: "test-only"})
+	repo.channels["vx"] = cfg
 	old := http.DefaultTransport
 	defer func() { http.DefaultTransport = old }()
 	http.DefaultTransport = wxTransport(func(r *http.Request) (*http.Response, error) {

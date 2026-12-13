@@ -148,6 +148,9 @@ func (s *Server) handleGetClientConfig(c *gin.Context) {
 	ch := v.(*store.ChannelConfig)
 	extras := make(map[string]string, len(ch.Extras))
 	for _, e := range ch.Extras {
+		if isSecretChannelExtraKey(e.Key) {
+			continue
+		}
 		extras[e.Key] = e.Value
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -155,6 +158,11 @@ func (s *Server) handleGetClientConfig(c *gin.Context) {
 		"version": ch.Version, "minVersion": ch.MinVersion, "cdnUrl": ch.CDNURL,
 		"updateUrl": ch.UpdateURL, "reviewMode": ch.ReviewMode, "extras": extras,
 	})
+}
+
+func isSecretChannelExtraKey(key string) bool {
+	lower := strings.ToLower(strings.TrimSpace(key))
+	return strings.Contains(lower, "secret") || lower == "wxpaykey"
 }
 
 func (s *Server) handleCreateOrder(c *gin.Context) {
