@@ -20,6 +20,7 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	})
 
 	api := r.Group("/api/v1")
+	s.registerIdentity(api)
 	s.registerDirectoryRoutes(api)
 	s.registerHandshakeRoutes(api)
 
@@ -28,9 +29,9 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	entry.Use(s.projectEntryMiddleware())
 	s.registerAuthRoutes(entry)
 
-	// Admin routes: strictly require a signed Project Token (public client X-App-Key is rejected).
+	// Admin routes: require a project-specific PF session (public client X-App-Key is rejected).
 	admin := api.Group("")
-	admin.Use(s.projectTokenMiddleware("admin"))
+	admin.Use(s.requirePF)
 	s.registerAdminRoutes(admin)
 	gmt := api.Group("/gmt", s.projectTokenMiddleware("gmt"))
 	gmt.POST("/lookup", s.lookupAccount)

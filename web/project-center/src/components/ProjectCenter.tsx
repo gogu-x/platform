@@ -1,3 +1,4 @@
+import {current,allowed,launch} from '../sso'
 import type {CSSProperties} from 'react'
 import {Button,Dropdown} from 'antd'
 import {
@@ -72,7 +73,7 @@ interface Props {
   remove:()=>void
 }
 export function ProjectEntry({project:p,compact,category,edit,remove}:Props){
-  const links=destinations(p)
+  const links=destinations(p).filter(l=>allowed(l.kind,p.id))
   return <article className="entry" style={projectStyle(p)} data-project={p.id}>
     <div className="cover">
       <div className="thumb" aria-hidden="true"><Illustration project={p}/></div>
@@ -80,16 +81,16 @@ export function ProjectEntry({project:p,compact,category,edit,remove}:Props){
         <h3 title={p.name}>{p.name}</h3>
         <div className="meta"><code>{p.id}</code>{compact&&<span>{category}</span>}</div>
       </div>
-      <Dropdown trigger={['click']} placement="bottomRight" menu={{items:[
+      {current.admin&&<Dropdown trigger={['click']} placement="bottomRight" menu={{items:[
         {key:'edit',label:'编辑项目',icon:<EditOutlined/>,onClick:edit},
         {key:'remove',label:'移出项目中心',danger:true,icon:<DeleteOutlined/>,onClick:remove}
       ]}}>
         <Button className="more" type="text" icon={<MoreOutlined/>} aria-label={'管理 '+p.name}/>
-      </Dropdown>
+      </Dropdown>}
     </div>
     <div className="launchers">
       {links.map(({label,url,kind},i)=>
-        <a key={i} title={url} href={url} target="_blank" rel="noopener noreferrer">
+        <a onClick={e=>{if(kind!=='custom'){e.preventDefault();void launch(url,kind==='account'?'pf':'gmt',p.id)}}} key={i} title={url} href={url} target="_blank" rel="noopener noreferrer">
           {kind==='account'?<TeamOutlined/>:kind==='gmt'?<ToolOutlined/>:<LinkOutlined/>}
           <span>{label}</span><ArrowUpOutlined className="jump"/>
         </a>)}

@@ -1,3 +1,4 @@
+import {Gate,current,Controls} from './sso'
 import { useEffect, useState } from 'react'
 import { Alert, App as AntApp, Button, Empty, Input } from 'antd'
 import {
@@ -5,7 +6,7 @@ import {
   SearchOutlined, ThunderboltOutlined, UnorderedListOutlined,
 } from '@ant-design/icons'
 import { fetchDirectory, saveDirectory } from './api/client'
-import { initial, loadDirectory, storageKey, type Category, type Directory, type Project } from './store/directory'
+import { initial, type Category, type Directory, type Project } from './store/directory'
 import { ProjectEntry } from './components/ProjectCenter'
 import { ProjectEditor } from './components/ProjectEditor'
 
@@ -15,19 +16,28 @@ const icons: Record<string, React.ReactNode> = {
   analysis: <BarChartOutlined />,
 }
 
-function Header({ online }: { online: boolean }) {
+function Header({ online, projects }: { online: boolean; projects: Project[] }) {
   return (
     <header className="top-bar">
-      <div className="mark">
-        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path d="M16 1 31 10 16 19 1 10Z" fill="#5eead4" />
-          <path d="M1 14 14 22v9L1 23z" fill="#ecfffb" />
-          <path d="M31 14 18 22v9l13-8z" fill="#14b8a6" />
-        </svg>
-        GoTree
+      <div className="top-bar-inner">
+        <div className="brand-group">
+          <div className="mark">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M16 1 31 10 16 19 1 10Z" fill="#5eead4" />
+              <path d="M1 14 14 22v9L1 23z" fill="#ecfffb" />
+              <path d="M31 14 18 22v9l13-8z" fill="#14b8a6" />
+            </svg>
+            <span>GoTree</span>
+          </div>
+          <strong>项目中心</strong>
+        </div>
+        <div className="top-bar-right">
+          <span className="preview" data-online={online ? 'true' : 'false'} title={online ? 'HTTP 平台已连接' : 'HTTP 平台未连接'}>
+            <span className="preview-text">{online ? '平台已连接' : '未连接'}</span>
+          </span>
+          <Controls projects={projects} online={online} />
+        </div>
       </div>
-      <strong>项目中心</strong>
-      <span className="preview">{online ? 'HTTP 平台已连接' : '本地离线模式'}</span>
     </header>
   )
 }
@@ -44,13 +54,14 @@ function mergeCategories(remote: Category[]): Category[] {
   return merged
 }
 
-export default function App() {
+export default function App(){return <Gate><Home/></Gate>}
+function Home() {
   const { modal, message } = AntApp.useApp()
-  const [loaded] = useState(loadDirectory)
-  const [directory, setDirectory] = useState<Directory>(loaded.directory)
-  const [warning, setWarning] = useState(loaded.warning)
+  const [directory, setDirectory] = useState<Directory>(initial)
+  const [warning, setWarning] = useState('')
   const [online, setOnline] = useState(false)
   const [query, setQuery] = useState('')
+  const [activeCategory, setActiveCategory] = useState('all')
   const [compact, setCompact] = useState(false)
   const [editor, setEditor] = useState<{ draft: Project; editing: boolean }>()
   const [savedId, setSavedId] = useState('')
@@ -63,6 +74,8 @@ export default function App() {
           projects: remote.projects,
         })
         setOnline(true)
+      } else {
+        setWarning('读取项目目录失败，请刷新重试。')
       }
     })
   }, [])
@@ -70,16 +83,22 @@ export default function App() {
   const { projects } = directory
   const categories = mergeCategories(directory.categories)
   const keyword = query.trim().toLowerCase()
-  const visible = projects.filter((p) => p.id.toLowerCase().includes(keyword) || p.name.toLowerCase().includes(keyword))
+  const matched = projects.filter((p) => p.id.toLowerCase().includes(keyword) || p.name.toLowerCase().includes(keyword))
   const knownIds = new Set(categories.map((c) => c.id))
   const extraCategories: Category[] = []
-  for (const p of visible) {
+  for (const p of projects) {
     if (!knownIds.has(p.category)) {
       knownIds.add(p.category)
       extraCategories.push({ id: p.category, name: p.category })
     }
   }
-  const groups = [...categories, ...extraCategories]
+  const allCategories = [...categories, ...extraCategories]
+  const categoryTabs = allCategories
+    .map((t) => ({ ...t, count: matched.filter((p) => p.category === t.id).length }))
+    .filter((t) => t.count > 0)
+  const effectiveCategory = activeCategory === 'all' || categoryTabs.some((t) => t.id === activeCategory) ? activeCategory : 'all'
+  const visible = effectiveCategory === 'all' ? matched : matched.filter((p) => p.category === effectiveCategory)
+  const groups = allCategories
     .map((t) => ({ ...t, items: visible.filter((p) => p.category === t.id) }))
     .filter((t) => t.items.length > 0)
 
@@ -89,17 +108,14 @@ export default function App() {
     setSavedId('')
   }, [savedId])
 
-  function persist(next: Directory) {
-    setDirectory(next)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-      setWarning('')
-    } catch {
-      setWarning('浏览器无法保存本地缓存，已尝试同步至后端。')
+  async function persist(next: Directory) {
+    if (!online || !await saveDirectory(next)) {
+      setWarning('项目目录未保存，请检查连接后重试。')
+      return false
     }
-    void saveDirectory(next).then((ok) => {
-      if (ok) setOnline(true)
-    })
+    setWarning('')
+    setDirectory(next)
+    return true
   }
 
   function create() {
@@ -109,11 +125,12 @@ export default function App() {
     })
   }
 
-  function save(p: Project, nextCategories: Category[]) {
-    persist({
+  async function save(p: Project, nextCategories: Category[]) {
+    const saved = await persist({
       categories: nextCategories,
       projects: editor?.editing ? projects.map((item) => (item.id === p.id ? p : item)) : [p, ...projects],
     })
+    if (!saved) return
     setQuery('')
     setEditor(undefined)
     setSavedId(p.id)
@@ -145,7 +162,7 @@ export default function App() {
 
   return (
     <>
-      <Header online={online} />
+      <Header projects={projects} online={online} />
       <main>
         <div className="toolbar">
           <div className="view-title">
@@ -170,10 +187,39 @@ export default function App() {
               </button>
             </div>
           </div>
-          <Button type="primary" aria-label="新建项目" icon={<PlusOutlined />} onClick={create}>
-            新建项目
-          </Button>
+          {current.admin && (
+            <Button className="create-btn" type="primary" disabled={!online} aria-label="新建项目" icon={<PlusOutlined />} onClick={create}>
+              新建项目
+            </Button>
+          )}
         </div>
+        {categoryTabs.length > 1 && (
+          <nav className="cat-nav" aria-label="项目分类筛选">
+            <button
+              type="button"
+              className="cat-pill"
+              aria-pressed={effectiveCategory === 'all'}
+              onClick={() => setActiveCategory('all')}
+            >
+              <span>全部</span>
+              <small>{matched.length}</small>
+            </button>
+            {categoryTabs.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                className="cat-pill"
+                data-category={t.id}
+                aria-pressed={effectiveCategory === t.id}
+                onClick={() => setActiveCategory(t.id)}
+              >
+                <span className="cat-pill-icon">{icons[t.id] || <FolderOutlined />}</span>
+                <span>{t.name}</span>
+                <small>{t.count}</small>
+              </button>
+            ))}
+          </nav>
+        )}
         {warning && <Alert type="warning" title={warning} showIcon />}
         {!visible.length ? (
           <Empty description={keyword ? '没有匹配的项目' : '暂无项目'}>

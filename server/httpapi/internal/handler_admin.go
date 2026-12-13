@@ -31,7 +31,7 @@ func (s *Server) registerAdminRoutes(r *gin.RouterGroup) {
 }
 
 func (s *Server) handleGetSnapshot(c *gin.Context) {
-	v, err := s.callProject(projectID(c), c.Query("name"), &project.GetSnapshotReq{})
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.GetSnapshotReq{})
 	if err != nil {
 		respondError(c, err)
 		return
@@ -45,7 +45,7 @@ func (s *Server) handleUpdateAuth(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &req)
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &req)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -59,7 +59,7 @@ func (s *Server) handleRotateSecret(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &req)
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &req)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -80,7 +80,7 @@ func (s *Server) handleUpsertChannel(createOnly bool) gin.HandlerFunc {
 		if req.Extras == nil {
 			req.Extras = []store.ChannelExtra{}
 		}
-		v, err := s.callProject(projectID(c), "", &project.UpsertChannelReq{
+		v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.UpsertChannelReq{
 			Channel: store.ChannelConfig{
 				Code: req.Code, Name: req.Name, Platform: req.Platform,
 				Enabled: req.Enabled, Version: req.Version, MinVersion: req.MinVersion,
@@ -107,7 +107,7 @@ func (s *Server) handleUpdateLoginMethod(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &project.UpdateLoginMethodReq{Index: idx, On: req.On, Reason: req.Reason})
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.UpdateLoginMethodReq{Index: idx, On: req.On, Reason: req.Reason})
 	if err != nil {
 		respondError(c, err)
 		return
@@ -121,7 +121,7 @@ func (s *Server) handleUpdateRule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &project.UpdateRuleReq{Rule: req.Rule, Reason: req.Reason})
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.UpdateRuleReq{Rule: req.Rule, Reason: req.Reason})
 	if err != nil {
 		respondError(c, err)
 		return
@@ -135,7 +135,7 @@ func (s *Server) handleAdminCreateAccount(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &project.CreateAccountReq{
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.CreateAccountReq{
 		ChannelCode: req.ChannelCode, Account: req.Account, Nickname: req.Nickname, Password: req.Password,
 		ServerID: req.SID, Channel: req.Channel, White: req.White, Reason: req.Reason,
 	})
@@ -156,7 +156,7 @@ func (s *Server) handleBulkAccounts(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &project.BulkAccountsReq{UIDs: req.UIDs, Action: req.Action, Reason: req.Reason})
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.BulkAccountsReq{UIDs: req.UIDs, Action: req.Action, Reason: req.Reason})
 	if err != nil {
 		respondError(c, err)
 		return
@@ -170,7 +170,7 @@ func (s *Server) handleSimulateLogin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
-	v, err := s.callProject(projectID(c), "", &project.SimulateLoginReq{UID: uid})
+	v, err := s.callProject(projectID(c), c.GetString("projectName"), &project.SimulateLoginReq{UID: uid})
 	if err != nil {
 		respondError(c, err)
 		return

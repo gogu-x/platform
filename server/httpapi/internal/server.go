@@ -17,14 +17,15 @@ import (
 // Server owns the pure-HTTP Gin platform server lifecycle. Request handling is split by
 // resource into handler_*.go files so this type remains an infrastructure boundary.
 type Server struct {
-	addr    string
-	dirRepo DirectoryRepository
-	httpSrv *http.Server
-	router  *gin.Engine
+	identity *identity
+	addr     string
+	dirRepo  DirectoryRepository
+	httpSrv  *http.Server
+	router   *gin.Engine
 }
 
 func NewServer(addr string, dirRepo DirectoryRepository) *Server {
-	s := &Server{addr: addr, dirRepo: dirRepo}
+	s := &Server{identity: newIdentity(), addr: addr, dirRepo: dirRepo}
 	s.router = s.newRouter()
 	return s
 }

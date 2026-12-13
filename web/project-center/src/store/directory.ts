@@ -19,37 +19,13 @@ export const defaults = {
   account:(import.meta.env.VITE_ACCOUNT_PLATFORM_URL as string | undefined) || (import.meta.env.DEV ? 'http://localhost:5174' : `${location.protocol}//${location.hostname}:5174`),
   gmt:(import.meta.env.VITE_GMT_URL as string | undefined) || (import.meta.env.DEV ? 'http://127.0.0.1:7100' : `${location.protocol}//${location.hostname}:7100`)
 }
-// Public examples for the first visit only. Never merge them into a saved directory.
-function sampleTool(category:string,id:string,name:string,color:number,links:Entry[]):Project{
-  return {id,name,category,color,links,accountUrl:'',gmtUrl:''}
-}
 export const initial:Directory = {
   categories:[
     {id:'game',name:'游戏项目'}, {id:'ops',name:'运维工具'},
     {id:'analysis',name:'数据分析'}, {id:'other',name:'其他'}
   ],
-  projects:[
-    ...['修仙','星际远征','山海纪','浮岛物语','极昼计划'].map((name,i)=>({
-      id:'G'+(i+1),name,category:'game',color:i,links:[],accountUrl:'',gmtUrl:''
-    })),
-    sampleTool('ops','OPS01','Docker',0,[
-      {label:'镜像仓库',url:'https://hub.docker.com/'},{label:'使用文档',url:'https://docs.docker.com/'}
-    ]),
-    sampleTool('ops','OPS02','Jenkins',4,[
-      {label:'项目官网',url:'https://www.jenkins.io/'},{label:'插件中心',url:'https://plugins.jenkins.io/'}
-    ]),
-    sampleTool('ops','OPS03','Kubernetes',2,[
-      {label:'中文官网',url:'https://kubernetes.io/zh-cn/'},{label:'使用文档',url:'https://kubernetes.io/zh-cn/docs/'}
-    ]),
-    sampleTool('analysis','DATA01','Grafana',3,[
-      {label:'项目官网',url:'https://grafana.com/'},{label:'使用文档',url:'https://grafana.com/docs/'}
-    ]),
-    sampleTool('analysis','DATA02','Prometheus',1,[
-      {label:'项目官网',url:'https://prometheus.io/'},{label:'使用文档',url:'https://prometheus.io/docs/'}
-    ])
-  ]
+  projects:[]
 }
-export const storageKey='gotree.project-directory.v1'
 
 export function validWebUrl(value:string){
   try{
@@ -92,23 +68,4 @@ export function validate(p:Project):string{
     names.add(key)
   }
   return ''
-}
-
-export function loadDirectory(){
-  try{
-    const raw=localStorage.getItem(storageKey)
-    if(!raw)return {directory:initial,warning:''}
-    const directory:Directory=JSON.parse(raw)
-    if(!Array.isArray(directory.categories)||!initial.categories.every(t=>directory.categories.some(item=>t.id===item.id))||
-      !directory.categories.every(t=>typeof t.name==='string'&&typeof t.id==='string')||
-      !Array.isArray(directory.projects)||!directory.projects.every(p=>
-        typeof p.id==='string'&&typeof p.name==='string'&&Number.isInteger(p.color)&&p.color>=0&&p.color<5&&
-        typeof p.accountUrl==='string'&&typeof p.gmtUrl==='string'&&
-        directory.categories.some(t=>t.id===p.category)&&Array.isArray(p.links)&&
-        p.links.every(item=>typeof item.label==='string'&&typeof item.url==='string')&&!validate(p)
-      ))throw Error()
-    return {directory,warning:''}
-  }catch{
-    return {directory:initial,warning:'当前浏览器无法读取项目目录，已展示示例项目。'}
-  }
 }

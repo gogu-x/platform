@@ -67,7 +67,7 @@ export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
     if(!editing&&directory.projects.some(item=>item.id===p.id))return setError('项目 ID 已存在，请换一个 ID')
     onSave(p,nextCategories)
   }
-  return <Drawer open title={editing?'编辑项目':'新建项目'} size={500} onClose={onClose}
+  return <Drawer open title={editing?'编辑项目':'新建项目'} size={500} styles={{wrapper:{maxWidth:'100vw'}}} onClose={onClose}
     footer={<div className="footer">
       <Button onClick={onClose}>取消</Button>
       <Button aria-label="保存项目" type="primary" onClick={save}>保存项目</Button>
@@ -109,15 +109,15 @@ export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
       <section>
         <h3>跳转入口</h3>
         {isGame?<div className="game-links">
-          <p>留空使用本地后台。打开时自动带上项目 ID 和名称。</p>
+          <p>留空使用部署时配置的后台地址。打开时自动带上项目 ID 和名称。</p>
           <div className="field">
             <label htmlFor="account-url"><TeamOutlined/> 账号平台</label>
-            <Input id="account-url" placeholder="默认使用本地账号平台" value={draft.accountUrl}
+            <Input id="account-url" placeholder="默认账号平台地址" value={draft.accountUrl}
               onChange={e=>patch({accountUrl:e.target.value})}/>
           </div>
           <div className="field">
             <label htmlFor="gmt-url"><ToolOutlined/> GMT</label>
-            <Input id="gmt-url" placeholder="默认使用本地 GMT" value={draft.gmtUrl}
+            <Input id="gmt-url" placeholder="默认 GMT 地址" value={draft.gmtUrl}
               onChange={e=>patch({gmtUrl:e.target.value})}/>
           </div>
         </div>:<p>填写入口名称和完整网址，点击后在新标签页打开。</p>}

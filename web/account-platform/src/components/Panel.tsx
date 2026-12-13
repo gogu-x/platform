@@ -47,9 +47,9 @@ function authSettings(c:ConsoleModel) {
       </Note>
     </Group>
     <Group title="项目链接配置">
-      <label>客户端登录入口<Input value={form.loginEndpoint} onChange={e => form.loginEndpoint = e.target.value} placeholder="https://auth.gotree.game/v1/..." /></label>
-      <label>游戏服验票接口<Input value={form.verifyEndpoint} onChange={e => form.verifyEndpoint = e.target.value} placeholder="https://auth.gotree.game/v1/.../server/verify" /></label>
-      <label>状态变更回调 URL（可选）<Input value={form.callbackUrl} onChange={e => form.callbackUrl = e.target.value} placeholder="https://gs.gotree.game/internal/account/notify" /></label>
+      <label>客户端登录入口<Input value={form.loginEndpoint} onChange={e => form.loginEndpoint = e.target.value} placeholder="请输入客户端登录地址" /></label>
+      <label>游戏服验票接口<Input value={form.verifyEndpoint} onChange={e => form.verifyEndpoint = e.target.value} placeholder="请输入游戏服验票接口地址" /></label>
+      <label>状态变更回调 URL（可选）<Input value={form.callbackUrl} onChange={e => form.callbackUrl = e.target.value} placeholder="请输入状态变更回调地址" /></label>
     </Group>
     <Group title="游戏服 IP 白名单" info="每行一个 IP 或 CIDR">
       <Input.TextArea rows={3} value={form.ipText} onChange={e => form.ipText = e.target.value}
@@ -64,8 +64,8 @@ function createAccountSettings(c:ConsoleModel) {
     <Note>游戏服要求玩家先在账号平台创建账号。创建完成后即可使用该账号获取令牌并进入指定区服。</Note>
     <Group title="账号信息">
       <div className="gp-pair">
-        <label>登录账号<Input maxLength={32} value={form.account} onChange={e => form.account = e.target.value} placeholder="如 player_001" /></label>
-        <label>玩家昵称<Input maxLength={24} value={form.nickname} onChange={e => form.nickname = e.target.value} placeholder="如 青云散人" /></label>
+        <label>登录账号<Input maxLength={32} value={form.account} onChange={e => form.account = e.target.value} placeholder="请输入登录账号" /></label>
+        <label>玩家昵称<Input maxLength={24} value={form.nickname} onChange={e => form.nickname = e.target.value} placeholder="请输入玩家昵称" /></label>
       </div>
       <label>所属渠道<Select value={form.channelCode || defaultChannelCode} onChange={v => form.channelCode = v}
         options={[
@@ -75,7 +75,7 @@ function createAccountSettings(c:ConsoleModel) {
       <label>登录方式<Select value={form.channel} onChange={v => form.channel = v}
         options={methods.map((label, value) => ({value, label: label + (p.login[value] ? '' : '（未启用）')}))} /></label>
       {form.channel === 0 && <label>初始密码<Input.Password maxLength={32} value={form.password}
-        onChange={e => form.password = e.target.value} placeholder="至少 6 位字符（仅演示）" /></label>}
+        onChange={e => form.password = e.target.value} placeholder="至少 6 位字符" /></label>}
     </Group>
     <Group title="区服与权限">
       <label>分配区服<Select value={form.sid || undefined} placeholder="请选择区服" onChange={v => form.sid = v}
@@ -122,7 +122,7 @@ function channelConfigSettings(c:ConsoleModel) {
         <label>最低强更版本<Input maxLength={24} value={form.minVersion} placeholder="1.4.0"
           onChange={e => form.minVersion = e.target.value} /></label>
       </div>
-      <label>资源 CDN 地址<Input value={form.cdnUrl} placeholder="https://cdn.gotree.game/channel/v1.4.2/"
+      <label>资源 CDN 地址<Input value={form.cdnUrl} placeholder="请输入资源 CDN 地址"
         onChange={e => form.cdnUrl = e.target.value} /></label>
       <label>强更 / 商店跳转地址（可选）<Input value={form.updateUrl} placeholder="https://apps.apple.com/... 或 APK 下载地址"
         onChange={e => form.updateUrl = e.target.value} /></label>
@@ -223,7 +223,6 @@ function panelBody(c: ConsoleModel) {
     case '配置登录方式': return channelSettings(c)
     case '修改准入规则': return ruleSettings(c)
     case '账号详情': return accountDetails(c)
-    case '重置演示': return <Note warn>将还原初始模拟数据，本次预览中的修改会清空。</Note>
     default: return <Group title="目标账号" info={'已选择 ' + c.targets.length + ' 人'}>
       <Note warn={c.panel === '限制登录' || c.panel === '强制下线'}>
         {c.panel === '限制登录' ? '账号将被禁止登录，当前有效会话会同时结束。' :
@@ -244,8 +243,8 @@ function panelBody(c: ConsoleModel) {
 export const Panel = observer(function Panel({ c }: { c: ConsoleModel }) {
   const { panel, impact, form } = c
   const detail = panel === '账号详情'
-  const showReason = !detail && panel !== '重置演示'
-  const context = panel === '重置演示' ? '本地预览' : c.identity(c.p)
+  const showReason = !detail
+  const context = c.identity(c.p)
   const symbol = detail ? <TeamOutlined /> : panel === '创建账号' ? <UserAddOutlined />
     : ['新增渠道','编辑渠道'].includes(panel) ? <DeploymentUnitOutlined />
     : ['配置接入鉴权','重置密钥'].includes(panel) ? <ApiOutlined />
@@ -277,8 +276,8 @@ export const Panel = observer(function Panel({ c }: { c: ConsoleModel }) {
       {c.error && <div className="gp-error" role="alert"><ExclamationCircleOutlined />{c.error}</div>}
       <div className="sheetEnd">
         <Button onClick={() => c.close()}>关闭</Button>
-        {!detail && <Button htmlType="submit" type="primary" disabled={panel === '新增渠道' && !c.canCreateChannel} danger={['重置演示','重置密钥','限制登录','强制下线'].includes(panel)}>
-          {panel === '重置演示' ? '确认重置' : panel === '重置密钥' ? '确认重置密钥' : panel === '创建账号' ? '创建账号' : '确认保存'}
+        {!detail && <Button htmlType="submit" type="primary" disabled={panel === '新增渠道' && !c.canCreateChannel} danger={['重置密钥','限制登录','强制下线'].includes(panel)}>
+          {panel === '重置密钥' ? '确认重置密钥' : panel === '创建账号' ? '创建账号' : '确认保存'}
         </Button>}
       </div>
     </form>}

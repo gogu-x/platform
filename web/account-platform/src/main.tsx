@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { configure } from 'mobx'
 import { App as AntApp, ConfigProvider, type ThemeConfig } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
-import App from './App'
+import App, { ProjectRequired } from './App'
+import { platformApi } from './api/client'
 import { ConsoleModel } from './store/model'
 import './styles/console.css'
 import './styles/panel.css'
@@ -40,15 +41,31 @@ const theme: ThemeConfig = {
 }
 
 configure({ enforceActions: 'never' })
-const model = new ConsoleModel()
-document.title = model.identity(model.p) + ' · 账号平台'
+const root = createRoot(document.getElementById('root')!)
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false }}>
-      <AntApp>
-        <App c={model} />
-      </AntApp>
-    </ConfigProvider>
-  </StrictMode>,
-)
+async function start() {
+  const ids = new URLSearchParams(location.search).getAll('project')
+  const id = ids[0]?.trim().toUpperCase()
+  if (ids.length !== 1 || !/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(id)) {
+    root.render(<ProjectRequired />)
+    return
+  }
+  root.render(<p role="status">正在读取项目…</p>)
+  try {
+    const project = await platformApi.snapshot(id)
+    if (project.id !== id) throw new Error('项目不匹配')
+    const model = new ConsoleModel(project)
+    document.title = model.identity(project) + ' · 账号平台'
+    root.render(
+      <StrictMode>
+        <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false }}>
+          <AntApp><App c={model} /></AntApp>
+        </ConfigProvider>
+      </StrictMode>,
+    )
+  } catch {
+    root.render(<ProjectRequired />)
+  }
+}
+
+void start()

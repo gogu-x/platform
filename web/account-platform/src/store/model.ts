@@ -1,11 +1,11 @@
 import { makeAutoObservable, runInAction } from 'mobx'
 import { platformApi } from '../api/client'
-import { defaultChannelCode, buildProject, denied, makeSecret, methods, pad, policies, stamp } from './data'
+import { defaultChannelCode, denied, pad, stamp } from './data'
 import type { Account, ChannelConfig, ChannelExtra, Project, Server } from './data'
 
 export type Page = 'auth'|'channels'|'login'|'rules'|'accounts'|'events'|'log'
 export type BulkAction = keyof typeof import('../api/display').bulkCodes
-type DialogName = BulkAction | '账号详情'|'修改准入规则'|'配置登录方式'|'配置接入鉴权'|'重置密钥'|'创建账号'|'新增渠道'|'编辑渠道'|'重置演示'
+type DialogName = BulkAction | '账号详情'|'修改准入规则'|'配置登录方式'|'配置接入鉴权'|'重置密钥'|'创建账号'|'新增渠道'|'编辑渠道'
 
 interface FormValues {
   id:string|number
@@ -47,7 +47,7 @@ const initialForm:FormValues = {
   loginEndpoint:'', verifyEndpoint:'', callbackUrl:'', ipText:'',
   account:'', nickname:'', password:'', sid:0, channel:0, white:false,
   channelCode:'', channelName:'', platform:'Android', channelEnabled:true,
-  version:'1.0.0', minVersion:'1.0.0', cdnUrl:'', updateUrl:'', reviewMode:false, extras:[],
+  version:'', minVersion:'', cdnUrl:'', updateUrl:'', reviewMode:false, extras:[],
   reason:''
 }
 const tabs:Record<Page,string[]> = {
@@ -57,7 +57,7 @@ const tabs:Record<Page,string[]> = {
 
 export class ConsoleModel {
   p: Project
-  onlineMode = false
+  unavailable = false
   page: Page = 'accounts'
   query = ''
   filter = 0
@@ -74,23 +74,17 @@ export class ConsoleModel {
   trial:string|null = null
   private resetTimer?:number
 
-  constructor(search = window.location.search) {
-    this.p = buildProject(search)
+  constructor(project: Project) {
+    this.p = project
     makeAutoObservable(this, {}, {autoBind:true})
-    void this.syncFromServer()
   }
 
   async syncFromServer() {
     try {
-      const snap = await platformApi.snapshot(this.p.id, this.p.name)
-      runInAction(() => {
-        this.p = snap
-        this.onlineMode = true
-      })
+      const snap = await platformApi.snapshot(this.p.id)
+      runInAction(() => { this.p = snap })
     } catch {
-      runInAction(() => {
-        this.onlineMode = false
-      })
+      runInAction(() => { this.unavailable = true; this.close() })
     }
   }
 
@@ -157,7 +151,6 @@ export class ConsoleModel {
   }
   rotateSecret(){this.open('重置密钥')}
   get channelCodeOptions() {
-    if (!this.onlineMode) return []
     const configured = new Map(this.p.channelConfigs.map(ch => [ch.code.trim().toLowerCase(), ch]))
     return (this.p.providerCodes ?? []).map(value => {
       const ch = configured.get(value)
@@ -169,7 +162,7 @@ export class ConsoleModel {
     return this.channelCodeOptions.some(option => !option.disabled && option.value === this.form.channelCode)
   }
   get channelCreationHint() {
-    if (!this.onlineMode || !this.p.providerCodes) return '未获取到平台渠道列表，请刷新重试'
+    if (!this.p.providerCodes) return '未获取到平台渠道列表，请刷新重试'
     if (!this.p.providerCodes.length) return '平台尚未注册渠道'
     return ''
   }
@@ -184,8 +177,8 @@ export class ConsoleModel {
       if (this.channelCreationHint) return
       this.open('新增渠道',{
         channelCode:'', channelName:'', platform:'Android', channelEnabled:true,
-        version:'1.0.0', minVersion:'1.0.0',
-        cdnUrl:`https://cdn-${this.p.id.toLowerCase()}.gotree.game/custom/v1.0.0/`,
+        version:'', minVersion:'',
+        cdnUrl:'',
         updateUrl:'', reviewMode:false, extras:[{key:'',value:''}]
       })
     }
@@ -202,33 +195,21 @@ export class ConsoleModel {
     if(list.length)this.open(action,{},list)
   }
   simulate(a:Account){
-    if(this.onlineMode){
-      void platformApi.simulateLogin(this.p.id, a.uid).then(res=>{
-        runInAction(()=>{this.trial=res.result})
-        void this.syncFromServer()
-      }).catch(e=>this.flash(String(e)))
-      return
-    }
-    const result=denied(this.p,a)||'登录成功'
-    a.online=result==='登录成功'; a.last=stamp()
-    this.p.events.unshift({time:a.last,uid:a.uid,account:a.account,sid:a.sid,channel:a.channel,result})
-    this.trial=result
+    void platformApi.simulateLogin(this.p.id, a.uid).then(res=>{
+      runInAction(()=>{this.trial=res.result})
+      void this.syncFromServer()
+    }).catch(e=>this.flash(String(e)))
   }
-  record(p:Project,type:string,target:string,detail:string,reason:string){
-    p.log.unshift({time:stamp(),type,target,detail,reason:reason||'—'})
-  }
-  complete(msg:string,p=this.p){
-    let off=0
-    for(const a of p.accounts)if(a.online&&denied(p,a)){a.online=false;off++}
-    this.close();this.selected=[]
-    this.flash(msg+(off?'，已结束 '+off+' 个会话':''))
+  complete(msg:string){
+    this.close()
+    this.selected=[]
+    this.flash(msg)
   }
   save(){
     const f=this.form,p=this.p,title=this.panel, reason=f.reason?.trim()
     this.error=''
     const fail=(msg:string)=>{this.error=msg}
     if(!title||title==='账号详情')return
-    if(title==='重置演示'){location.reload();return}
     if(!reason)return fail('请填写操作原因')
 
     const syncRemote = (promise: Promise<unknown>, okMsg: string) => {
@@ -242,26 +223,13 @@ export class ConsoleModel {
       if(!f.loginEndpoint.trim()||!f.verifyEndpoint.trim())return fail('请填写客户端登录入口和游戏服验票接口地址')
       if(!Number.isSafeInteger(f.tokenTtl)||f.tokenTtl<30||f.tokenTtl>86400)return fail('令牌有效期应为 30 至 86400 秒的整数')
       const ips=f.ipText.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean)
-      if(this.onlineMode){
-        syncRemote(platformApi.updateAuth(p.id, {
-          signAlgo:f.signAlgo, tokenTtl:f.tokenTtl, requirePlatformAccount:f.requirePlatformAccount,
-          loginEndpoint:f.loginEndpoint.trim(), verifyEndpoint:f.verifyEndpoint.trim(),
-          callbackUrl:f.callbackUrl.trim(), ipWhitelist:ips, reason
-        }), '配置接入鉴权已保存')
-        return
-      }
-      p.auth.signAlgo=f.signAlgo; p.auth.tokenTtl=f.tokenTtl; p.auth.requirePlatformAccount=f.requirePlatformAccount
-      p.auth.loginEndpoint=f.loginEndpoint.trim(); p.auth.verifyEndpoint=f.verifyEndpoint.trim()
-      p.auth.callbackUrl=f.callbackUrl.trim(); p.auth.ipWhitelist=ips
-      this.record(p,'配置接入鉴权',p.id,`${f.signAlgo} · Token ${f.tokenTtl}s`,reason)
+      syncRemote(platformApi.updateAuth(p.id, {
+        signAlgo:f.signAlgo, tokenTtl:f.tokenTtl, requirePlatformAccount:f.requirePlatformAccount,
+        loginEndpoint:f.loginEndpoint.trim(), verifyEndpoint:f.verifyEndpoint.trim(),
+        callbackUrl:f.callbackUrl.trim(), ipWhitelist:ips, reason
+      }), '配置接入鉴权已保存')
     }else if(title==='重置密钥'){
-      if(this.onlineMode){
-        syncRemote(platformApi.rotateSecret(p.id, reason), '密钥已重置')
-        return
-      }
-      p.auth.appSecret=makeSecret(p.id, String(Date.now()) + Math.random())
-      p.auth.secretUpdatedAt=stamp()
-      this.record(p,'重置接入密钥',p.id,'已轮换 AppSecret，旧密钥失效',reason)
+      syncRemote(platformApi.rotateSecret(p.id, reason), '密钥已重置')
     }else if(title==='新增渠道'||title==='编辑渠道'){
       const code=f.channelCode.trim().toLowerCase(), name=f.channelName.trim()
       const version=f.version.trim(), minVersion=f.minVersion.trim(), cdnUrl=f.cdnUrl.trim()
@@ -284,64 +252,24 @@ export class ConsoleModel {
         version, minVersion, cdnUrl, updateUrl:f.updateUrl.trim(),
         reviewMode:f.reviewMode, extras:cleanExtras, updatedAt:stamp()
       }
-      if(this.onlineMode){
-        syncRemote(platformApi.upsertChannel(p.id, title==='新增渠道', {...next, reason}), title+'已保存')
-        return
-      }
-      const existing=p.channelConfigs.find(item=>item.code===code)
-      if(existing&&title==='新增渠道')return fail('该渠道编码已存在')
-      if(existing)Object.assign(existing,next)
-      else p.channelConfigs.push(next)
-      this.record(p,title,`${name} (${code})`,`v${version} · ${cleanExtras.length} 项扩展配置`,reason)
+      syncRemote(platformApi.upsertChannel(p.id, title==='新增渠道', {...next, reason}), title+'已保存')
     }else if(title==='创建账号'){
       const acc=f.account.trim(), nick=f.nickname.trim()
       if(!acc||acc.length<3)return fail('请填写至少 3 个字符的登录账号')
       if(!nick)return fail('请填写玩家昵称')
       if(f.channel===0&&f.password.trim().length<6)return fail('账号密码渠道需设置至少 6 位初始密码')
       if(!this.server(f.sid))return fail('请选择分配的区服')
-      if(this.onlineMode){
-        syncRemote(platformApi.createAccount(p.id, {
-          channelCode:f.channelCode||defaultChannelCode, account:acc, nickname:nick, password:f.password.trim(), sid:f.sid, channel:f.channel, white:f.white, reason
-        }), `已创建账号 ${acc}`)
-        return
-      }
-      if(p.accounts.some(item=>item.account.toLowerCase()===acc.toLowerCase()))return fail('该登录账号已存在')
-      const uid=Math.max(10000,...p.accounts.map(a=>a.uid))+1
-      const created:Account={uid, account:acc, name:nick, sid:f.sid, channel:f.channel, channelCode:f.channelCode||defaultChannelCode, blocked:false, white:f.white, last:stamp(), online:false}
-      p.accounts.unshift(created)
-      this.record(p,'创建账号','UID '+uid,`${this.serverName(f.sid)} / ${acc}`,reason)
-      this.complete(`已创建账号 ${acc}（UID ${uid}）`)
-      return
+      syncRemote(platformApi.createAccount(p.id, {
+        channelCode:f.channelCode||defaultChannelCode, account:acc, nickname:nick, password:f.password.trim(), sid:f.sid, channel:f.channel, white:f.white, reason
+      }), `已创建账号 ${acc}`)
     }else if(title==='配置登录方式'){
       if(!f.on&&p.login.every((v,i)=>i===f.i||!v))return fail('请至少保留一种登录方式。暂停登录请到准入规则设置')
-      if(this.onlineMode){
-        syncRemote(platformApi.updateLoginMethod(p.id, f.i, {on:f.on, reason}), '配置登录方式已保存')
-        return
-      }
-      p.login[f.i]=f.on
-      this.record(p,title,methods[f.i],f.on?'启用':'停用',reason)
+      syncRemote(platformApi.updateLoginMethod(p.id, f.i, {on:f.on, reason}), '配置登录方式已保存')
     }else if(title==='修改准入规则'){
       if(f.rule===null)return fail('请选择准入规则')
-      if(this.onlineMode){
-        syncRemote(platformApi.updateRule(p.id, {rule:f.rule, reason}), '修改准入规则已保存')
-        return
-      }
-      this.record(p,title,p.id,policies[p.rule]+' → '+policies[f.rule],reason)
-      p.rule=f.rule
+      syncRemote(platformApi.updateRule(p.id, {rule:f.rule, reason}), '修改准入规则已保存')
     }else{
-      if(this.onlineMode){
-        syncRemote(platformApi.bulkAccounts(p.id, {uids:this.targets.map(a=>a.uid), action:title, reason}), title+'完成')
-        return
-      }
-      for(const a of this.targets){
-        if(title==='限制登录'||title==='解除限制')a.blocked=title==='限制登录'
-        if(title==='加入白名单'||title==='移出白名单')a.white=title==='加入白名单'
-        if(title==='强制下线')a.online=false
-        this.record(p,title,'UID '+a.uid,this.serverName(a.sid)+' / '+a.account,reason)
-      }
-      this.complete(title+'完成，共 '+this.targets.length+' 个账号')
-      return
+      syncRemote(platformApi.bulkAccounts(p.id, {uids:this.targets.map(a=>a.uid), action:title, reason}), title+'完成')
     }
-    this.complete(title+'已保存')
   }
 }

@@ -18,12 +18,18 @@ var (
 	// JWTSecret 平台集群共享的项目路由 Token 签名密钥。
 	JWTSecret = "changeme-secret"
 
+	// AdminUsername 和 AdminPassword 仅用于首次创建项目中心管理员。
+	AdminUsername = "admin"
+	AdminPassword string
+
 	// LogPath 日志目录。
 	LogPath = ""
 )
 
 func Flags() []cli.Flag {
 	return []cli.Flag{
+		&cli.StringFlag{Name: "admin-username", Value: AdminUsername, Usage: "initial project center administrator"},
+		&cli.StringFlag{Name: "admin-password", Sources: cli.EnvVars("CENTER_BOOTSTRAP_PASSWORD"), Usage: "initial project center password (12-72 bytes)"},
 		&cli.StringFlag{Name: "addr", Aliases: []string{"platform-addr"}, Value: Addr, Usage: "platform HTTP listen address"},
 		&cli.StringFlag{Name: "mongo-url", Value: MongoURL, Usage: "MongoDB connection URI"},
 		&cli.StringFlag{Name: "mongo-username", Usage: "MongoDB authentication username"},
@@ -34,6 +40,8 @@ func Flags() []cli.Flag {
 }
 
 func Apply(c *cli.Command) {
+	AdminUsername = c.String("admin-username")
+	AdminPassword = c.String("admin-password")
 	if c.IsSet("addr") {
 		Addr = c.String("addr")
 	}

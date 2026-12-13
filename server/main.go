@@ -19,7 +19,7 @@ func main() {
 		Name:  "platform",
 		Usage: "standalone multi-project isolated HTTP platform server",
 		Flags: conf.Flags(),
-		Action: func(_ context.Context, c *cli.Command) error {
+		Action: func(ctx context.Context, c *cli.Command) error {
 			conf.Apply(c)
 			tlog.NewLog(conf.LogPath, 0)
 
@@ -31,9 +31,13 @@ func main() {
 			)
 			client := db.Client()
 
+			api := httpapi.NewActor(conf.Addr, httpapi.NewMongoDirectoryStore(client))
+			if err := api.ConnectIdentity(ctx, client); err != nil {
+				return err
+			}
 			tree.Spawn(
 				project.NewRegistryActor(project.MongoRepoFactory(client)),
-				httpapi.NewActor(conf.Addr, httpapi.NewMongoDirectoryStore(client)),
+				api,
 			)
 
 			tree.Start()

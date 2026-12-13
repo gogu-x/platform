@@ -23,7 +23,7 @@ func projectID(c *gin.Context) string {
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Project-Token, X-App-Key, X-Timestamp, X-Signature")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Project-Token, X-App-Key, X-Project-ID, X-Timestamp, X-Signature")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
@@ -98,13 +98,13 @@ func (s *Server) projectTokenMiddleware(required string) gin.HandlerFunc {
 }
 
 // projectEntryMiddleware resolves the target isolated ProjectActor from either:
-// 1. A signed Bearer project token (GS / Gate / Admin), OR
+// 1. A signed Bearer project token (GS / Gate), OR
 // 2. A public client entry key (X-App-Key header or app_key query param) verified against the project's AppKey.
 func (s *Server) projectEntryMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if token := extractBearerToken(c); token != "" {
-			pid, _, _, err := auth.VerifyProjectToken(token)
-			if err != nil {
+			pid, _, scope, err := auth.VerifyProjectToken(token)
+			if err != nil || scope != "gs" {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 					"ok":   false,
 					"code": int32(store.ErrCodeUnauthorized),
@@ -158,7 +158,7 @@ func (s *Server) registerHandshakeRoutes(r *gin.RouterGroup) {
 	p.POST("/handshake", s.handleProjectHandshake)
 }
 
-// handleProjectHandshake authenticates a game server / gate / admin client once
+// handleProjectHandshake authenticates a game server / gate once
 // and issues a stateless project routing token for all subsequent HTTP calls.
 func (s *Server) handleProjectHandshake(c *gin.Context) {
 	var req store.HandshakeRequest
@@ -175,26 +175,24 @@ func (s *Server) handleProjectHandshake(c *gin.Context) {
 	if scope == "" {
 		scope = "gs"
 	}
-	if scope != "gs" && scope != "admin" && scope != "gmt" {
+	if scope != "gs" && scope != "gmt" {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "code": store.ErrCodeParam})
 		return
 	}
 
-	if scope == "gs" || scope == "gmt" {
-		if strings.TrimSpace(req.AppKey) == "" || strings.TrimSpace(req.AppSecret) == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"ok":   false,
-				"code": int32(store.ErrCodeUnauthorized),
-			})
-			return
-		}
-		if !s.projectExistsInDirectory(pid) {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"ok":   false,
-				"code": int32(store.ErrCodeUnauthorized),
-			})
-			return
-		}
+	if strings.TrimSpace(req.AppKey) == "" || strings.TrimSpace(req.AppSecret) == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"ok":   false,
+			"code": int32(store.ErrCodeUnauthorized),
+		})
+		return
+	}
+	if !s.projectExistsInDirectory(pid) {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"ok":   false,
+			"code": int32(store.ErrCodeUnauthorized),
+		})
+		return
 	}
 
 	v, err := s.callProject(pid, req.Name, &project.GetMetaReq{})
@@ -203,15 +201,14 @@ func (s *Server) handleProjectHandshake(c *gin.Context) {
 		return
 	}
 	meta := v.(*store.ProjectMeta)
-	if scope == "gs" || scope == "gmt" || req.AppKey != "" || req.AppSecret != "" {
-		if subtle.ConstantTimeCompare([]byte(meta.Auth.AppKey), []byte(req.AppKey)) != 1 ||
-			subtle.ConstantTimeCompare([]byte(meta.Auth.AppSecret), []byte(req.AppSecret)) != 1 {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"ok":   false,
-				"code": int32(store.ErrCodeUnauthorized),
-			})
-			return
-		}
+
+	if subtle.ConstantTimeCompare([]byte(meta.Auth.AppKey), []byte(req.AppKey)) != 1 ||
+		subtle.ConstantTimeCompare([]byte(meta.Auth.AppSecret), []byte(req.AppSecret)) != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"ok":   false,
+			"code": int32(store.ErrCodeUnauthorized),
+		})
+		return
 	}
 	const ttl = 2 * time.Hour
 	token, err := auth.SignProjectToken(pid, meta.Auth.AppKey, scope, ttl)
@@ -228,17 +225,43 @@ func (s *Server) handleProjectHandshake(c *gin.Context) {
 }
 
 func (s *Server) projectExistsInDirectory(pid string) bool {
-	if s.dirRepo == nil {
-		return false
-	}
-	dir, err := s.dirRepo.Load()
-	if err != nil || dir == nil {
-		return false
-	}
-	for _, p := range dir.Projects {
-		if strings.EqualFold(p.ID, pid) {
-			return true
+	_, ok := s.directoryProject(pid)
+	return ok
+}
+
+// isGameProject 在管理员请求时再次确认项目未被移除。
+func (s *Server) isGameProject(pid string) bool {
+	entry, ok := s.directoryProject(pid)
+	return ok && entry.Category == "game"
+}
+
+// directoryProject 从项目中心读取真实项目，目录不可用时拒绝准入。
+func (s *Server) directoryProject(pid string) (store.DirectoryProject, bool) {
+	if s.dirRepo != nil {
+		dir, err := s.dirRepo.Load()
+		if err == nil && dir != nil {
+			for _, entry := range dir.Projects {
+				if strings.EqualFold(entry.ID, pid) {
+					return entry, true
+				}
+			}
 		}
 	}
-	return false
+	return store.DirectoryProject{}, false
+}
+
+func (s *Server) requirePF(c *gin.Context) {
+	pid := strings.ToUpper(strings.TrimSpace(c.GetHeader("X-Project-ID")))
+	if _, _, ok := s.identity.resolve(extractBearerToken(c), "pf", pid, false); !ok {
+		c.AbortWithStatus(401)
+		return
+	}
+	entry, ok := s.directoryProject(pid)
+	if !ok || entry.Category != "game" {
+		c.AbortWithStatus(403)
+		return
+	}
+	c.Set(ctxKeyProjectID, pid)
+	c.Set("projectName", entry.Name)
+	c.Next()
 }

@@ -1,8 +1,9 @@
+import {username} from './api/client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
-import { Alert, App as AntApp, Avatar, Button, Drawer, Dropdown, Tooltip } from 'antd'
+import { Alert, App as AntApp, Avatar, Button, Drawer, Tooltip } from 'antd'
 import {
-  ApiOutlined, CloudServerOutlined, DeploymentUnitOutlined, DownOutlined, FileTextOutlined, HistoryOutlined,
+  ApiOutlined, CloudServerOutlined, DeploymentUnitOutlined, FileTextOutlined, HistoryOutlined,
   KeyOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined,
   SettingOutlined, TeamOutlined, UserAddOutlined,
 } from '@ant-design/icons'
@@ -52,31 +53,17 @@ const Navigation = observer(function Navigation({ c }: Props) {
         <div className="grow" />
         <span className="preview">
           <i />
-          {c.onlineMode ? 'HTTP 平台已连接' : '本地离线模式'}
+          HTTP 平台已连接
         </span>
         <Tooltip title="刷新数据">
           <button className="reset" aria-label="刷新数据" onClick={() => void c.syncFromServer()}>
             <ReloadOutlined />
           </button>
         </Tooltip>
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'profile', label: c.onlineMode ? '管理员 · HTTP 在线' : '管理员 · 本地离线', disabled: true },
-              { key: 'reset', label: '重置本地预览', icon: <ReloadOutlined />, onClick: () => c.open('重置演示') },
-            ],
-          }}
-        >
-          <button className="avatar" aria-label="预览菜单">
-            <Avatar size={32}>GT</Avatar>
-            <span className="who">
-              <b>管理员</b>
-              <small>{c.onlineMode ? 'HTTP 在线' : '本地离线'}</small>
-            </span>
-            <DownOutlined />
-          </button>
-        </Dropdown>
+        <div className="avatar">
+          <Avatar size={32}>GT</Avatar>
+          <span className="who"><b>{username}</b><small>在线</small></span>
+        </div>
       </div>
     </header>
   )
@@ -231,6 +218,7 @@ const App = observer(function App({ c }: Props) {
   useEffect(() => {
     if (c.notice) void message.open({ key: 'feedback', content: c.notice, type: 'info' })
   }, [message, c.notice])
+  if (c.unavailable) return <ProjectRequired />
   return (
     <>
       <WorkspaceLayout c={c} />
@@ -238,5 +226,15 @@ const App = observer(function App({ c }: Props) {
     </>
   )
 })
+
+export function ProjectRequired() {
+  return <main style={{minHeight:'100vh',display:'grid',placeItems:'center'}}>
+    <section style={{textAlign:'center'}}>
+      <h1>请选择项目</h1>
+      <p>请从项目中心选择有效的游戏项目，再进入账号平台。</p>
+      <a href={import.meta.env.VITE_PROJECT_CENTER_URL || `${location.protocol}//${location.hostname}:5173/`}>前往项目中心</a>
+    </section>
+  </main>
+}
 
 export default App

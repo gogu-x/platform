@@ -1,53 +1,39 @@
 import { bulkCodes, displaySnapshot, errorText, resultText } from './display'
-import type { ChannelConfig, Project, Server } from '../store/data'
+import type { ChannelConfig, Project } from '../store/data'
 
 const base = (import.meta.env.VITE_PLATFORM_API as string | undefined)?.replace(/\/$/, '') || ''
-const tokenCache = new Map<string, string>()
-
-async function ensureProjectToken(projectId: string, name?: string, force = false): Promise<string> {
-  if (!force) {
-    const cached = tokenCache.get(projectId)
-    if (cached) return cached
+export let username = ''
+async function session(id:string) {
+  const key='pf:'+id
+  const code=new URLSearchParams(location.hash.slice(1)).get('sso')
+  if(code){
+    history.replaceState(null,'',location.pathname+location.search)
+    sessionStorage.removeItem(key)
+    const res=await fetch(base+'/api/v1/sso/exchange',{method:'POST',headers:{Authorization:'Bearer '+code,'Content-Type':'application/json'},body:JSON.stringify({app:'pf',project:id})})
+    if(!res.ok) throw Error('授权失败')
+    sessionStorage.setItem(key,JSON.stringify(await res.json()))
   }
-  const res = await fetch(`${base}/api/v1/project/handshake`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ project_id: projectId, name: name || '', scope: 'admin' }),
-  })
-  const data = (await res.json().catch(() => ({}))) as { token?: string; code?: number }
-  if (!res.ok || !data.token) {
-    throw new Error(errorText(data.code, res.status))
-  }
-  tokenCache.set(projectId, data.token)
+  const data=JSON.parse(sessionStorage.getItem(key)||'null')
+  if(!data?.token) throw Error('请从项目中心进入')
+  username=data.user.username
   return data.token
 }
 
-async function request<T>(projectId: string, path: string, init?: RequestInit, name?: string): Promise<T> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await ensureProjectToken(projectId, name, attempt === 1)
-    const res = await fetch(`${base}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-        ...(init?.headers || {}),
-      },
-    })
-    if (res.status === 401 && attempt === 0) continue
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      throw new Error(errorText(data.code, res.status))
-    }
-    return data as T
+async function request<T>(projectId:string,path:string,init?:RequestInit):Promise<T>{
+  const token=await session(projectId)
+  const res=await fetch(base+path,{...init,headers:{'Content-Type':'application/json','X-Project-ID':projectId,Authorization:'Bearer '+token}})
+  if(res.status===401){
+    sessionStorage.removeItem('pf:'+projectId)
+    location.reload()
   }
-  throw new Error(errorText(-1001, 401))
+  const data=await res.json().catch(()=>({}))
+  if(!res.ok)throw Error(errorText(data.code,res.status))
+  return data as T
 }
 
 export const platformApi = {
-  snapshot(projectId: string, name?: string) {
-    const q = name ? `?name=${encodeURIComponent(name)}` : ''
-    return request<Project>(projectId, `/api/v1/admin/snapshot${q}`, undefined, name).then(displaySnapshot)
+  snapshot(projectId: string) {
+    return request<Project>(projectId, '/api/v1/admin/snapshot').then(displaySnapshot)
   },
   updateAuth(projectId: string, payload: Record<string, unknown>) {
     return request(projectId, '/api/v1/admin/auth', { method: 'PUT', body: JSON.stringify(payload) })

@@ -9,8 +9,8 @@ import (
 
 func (s *Server) registerDirectoryRoutes(r *gin.RouterGroup) {
 	dir := r.Group("/directory")
-	dir.GET("", s.getDirectory)
-	dir.PUT("", s.saveDirectory)
+	dir.GET("", s.centerAuth(false), s.getDirectory)
+	dir.PUT("", s.centerAuth(true), s.saveDirectory)
 }
 
 func (s *Server) getDirectory(c *gin.Context) {
@@ -19,7 +19,15 @@ func (s *Server) getDirectory(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"ok": false, "code": store.ErrCodeInternal})
 		return
 	}
-	c.JSON(http.StatusOK, data)
+	u := c.MustGet("administrator").(administrator)
+	view := *data
+	view.Projects = []store.DirectoryProject{}
+	for _, p := range data.Projects {
+		if p.Category != "game" || u.allowed("pf", p.ID) || u.allowed("gmt", p.ID) {
+			view.Projects = append(view.Projects, p)
+		}
+	}
+	c.JSON(http.StatusOK, view)
 }
 
 func (s *Server) saveDirectory(c *gin.Context) {

@@ -41,7 +41,7 @@ func playerSigningKey(secret string) []byte {
 	return []byte("player:" + secret)
 }
 
-// SignProjectToken signs a stateless routing token identifying an authenticated project (GS/Gate/Admin).
+// SignProjectToken signs a stateless routing token identifying an authenticated project (GS/Gate/GMT).
 func SignProjectToken(projectID, appKey, scope string, ttl time.Duration) (string, error) {
 	if ttl <= 0 {
 		ttl = 2 * time.Hour
