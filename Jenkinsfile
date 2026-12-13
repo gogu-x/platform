@@ -9,7 +9,7 @@ pipeline {
         choice(name: 'ENV', choices: ['dev', 'beta', 'prod'], description: '镜像环境和 Vite 构建模式')
         string(name: 'ACCOUNT_URL', defaultValue: '', trim: true, description: '账号平台访问地址，留空使用当前站点主机的 5174 端口')
         string(name: 'GMT_URL', defaultValue: '', trim: true, description: '默认 GMT 访问地址，留空使用当前站点主机的 7100 端口')
-        booleanParam(name: 'PUSH_IMAGE', defaultValue: false, description: '归档成功后将三个镜像推送到 Docker Hub')
+        booleanParam(name: 'PUSH_IMAGE', defaultValue: true, description: '归档成功后将三个镜像推送到 Docker Hub')
     }
     environment {
         NAMESPACE = 'xiaoguyun'

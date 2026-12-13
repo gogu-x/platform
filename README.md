@@ -14,7 +14,7 @@
 2. 新建流水线任务，选择 Pipeline script from SCM，配置 Git 地址、访问凭证和分支。脚本路径填 `Jenkinsfile`。构建节点需有 Git、Docker、gzip 和 POSIX shell。
 3. BRANCH 留空时使用任务分支。ENV 选择 dev、beta 或 prod，控制 Vite mode 和镜像版本名。后端仍在启动时使用现有命令行配置。
 4. ACCOUNT_URL 和 GMT_URL 是浏览器可访问的默认链接，包含协议，不填写时使用当前页面协议、主机和端口 5174、7100。可在项目中心按项目覆盖。HTTPS 部署建议填完整 HTTPS 地址。
-5. 默认只归档。勾选 PUSH_IMAGE 时使用 Jenkins 用户名密码凭证 dockerhub-xiaoguyun 发布三个版本标签和对应的分支-环境-latest 标签。版本为分支-环境-Git短哈希，不追加构建号。
+5. 默认归档并推送，取消勾选 PUSH_IMAGE 时只归档。推送时使用 Jenkins 用户名密码凭证 dockerhub-xiaoguyun 发布三个版本标签和对应的分支-环境-latest 标签。版本为分支-环境-Git短哈希，不追加构建号。
 
 ## 部署
 
