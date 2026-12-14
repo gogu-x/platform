@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -36,8 +37,14 @@ type administrator struct {
 
 type grant struct {
 	User, Root, App, Project string
+	CenterURL                string
 	Deadline                 time.Time
 	Ticket                   bool
+}
+
+type exchangeResult struct {
+	Token     string
+	CenterURL string
 }
 type identity struct {
 	mu       sync.Mutex
@@ -142,25 +149,28 @@ func (h *identity) issue(g grant) string {
 }
 
 // resolve 绑定系统与项目，票据在兑换后立即销毁。
-func (h *identity) resolve(key, app, pid string, exchange bool) (administrator, string, bool) {
+func (h *identity) resolve(key, app, pid string, exchange bool) (administrator, exchangeResult, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	g, ok := h.sessions[key]
 	u := h.accounts[g.User]
 	if !ok || g.App != app || g.Project != pid || g.Ticket != exchange || time.Now().After(g.Deadline) || !u.allowed(app, pid) {
-		return administrator{}, "", false
+		return administrator{}, exchangeResult{}, false
 	}
 	if !exchange {
-		return u, "", true
+		return u, exchangeResult{}, true
 	}
 	delete(h.sessions, key)
 	root, ok := h.sessions[g.Root]
 	if !ok || time.Now().After(root.Deadline) {
-		return administrator{}, "", false
+		return administrator{}, exchangeResult{}, false
 	}
+	result := exchangeResult{CenterURL: g.CenterURL}
+	g.CenterURL = ""
 	g.Ticket = false
 	g.Deadline = root.Deadline
-	return u, h.issue(g), true
+	result.Token = h.issue(g)
+	return u, result, true
 }
 
 // centerAuth 只允许中心主会话访问目录和用户管理。
@@ -343,6 +353,15 @@ func (s *Server) saveAdministrator(c *gin.Context) {
 	c.JSON(200, in.administrator)
 }
 
+// 只将签票页面的 HTTP(S) 源用作返回链接，不接受请求体中的跳转地址。
+func centerOrigin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || raw != u.Scheme+"://"+u.Host {
+		return ""
+	}
+	return raw
+}
+
 // issueTicket 只发放 30 秒有效的一次性、单系统、单项目票据。
 func (s *Server) issueTicket(c *gin.Context) {
 	var in struct{ App, Project string }
@@ -364,7 +383,11 @@ func (s *Server) issueTicket(c *gin.Context) {
 			delete(h.sessions, k)
 		}
 	}
-	code := h.issue(grant{User: u.Username, Root: root, App: in.App, Project: in.Project, Ticket: true, Deadline: time.Now().Add(30 * time.Second)})
+	ticket := grant{User: u.Username, Root: root, App: in.App, Project: in.Project, Ticket: true, Deadline: time.Now().Add(30 * time.Second)}
+	if in.App == "ops" {
+		ticket.CenterURL = centerOrigin(c.GetHeader("Origin"))
+	}
+	code := h.issue(ticket)
 	c.JSON(200, gin.H{"code": code})
 }
 
@@ -392,12 +415,16 @@ func (s *Server) checkSession(c *gin.Context) {
 		c.Status(400)
 		return
 	}
-	u, token, ok := s.identity.resolve(extractBearerToken(c), in.App, in.Project, strings.HasSuffix(c.FullPath(), "/exchange"))
+	u, result, ok := s.identity.resolve(extractBearerToken(c), in.App, in.Project, strings.HasSuffix(c.FullPath(), "/exchange"))
 	if !ok || in.Project != "" && !s.isGameProject(in.Project) {
 		c.Status(401)
 		return
 	}
-	c.JSON(200, gin.H{"token": token, "user": appIdentity(u, in.App, in.Project)})
+	reply := gin.H{"token": result.Token, "user": appIdentity(u, in.App, in.Project)}
+	if result.CenterURL != "" {
+		reply["center_url"] = result.CenterURL
+	}
+	c.JSON(200, reply)
 }
 
 // opsOperator 自动开服后台任务按执行人重新核对权限，不依赖浏览器会话。

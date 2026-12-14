@@ -90,8 +90,12 @@ export function ProjectEntry({project:p,compact,category,edit,remove}:Props){
     </div>
     <div className="launchers">
       {links.map(({label,url,kind},i)=>
-        <a onClick={e=>{if(kind!=='custom'){e.preventDefault();void launch(url,kind==='account'?'pf':'gmt',p.id)}}} key={i} title={url} href={url} target="_blank" rel="noopener noreferrer">
-          {kind==='account'?<TeamOutlined/>:kind==='gmt'?<ToolOutlined/>:<LinkOutlined/>}
+        <a onClick={e=>{
+          if(kind==='custom')return
+          e.preventDefault()
+          void launch(url,kind,p.id)
+        }} key={i} title={url} href={url} target="_blank" rel="noopener noreferrer">
+          {kind==='account'?<TeamOutlined/>:kind==='gmt'?<ToolOutlined/>:kind==='ops'?<CloudServerOutlined/>:<LinkOutlined/>}
           <span>{label}</span><ArrowUpOutlined className="jump"/>
         </a>)}
     </div>

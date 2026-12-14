@@ -8,7 +8,6 @@ COPY ${APP}/ ./
 ARG BUILD_ENV=dev
 ARG VITE_ACCOUNT_PLATFORM_URL
 ARG VITE_GMT_URL
-ARG VITE_OPS_URL
 RUN npm run build -- --mode "$BUILD_ENV" && test -s dist/index.html && ls dist/assets/*.js >/dev/null
 
 FROM nginx:alpine

@@ -246,6 +246,7 @@ main>.ant-empty{margin:12vh 0}
 .editor p{color:var(--muted);font-size:13px}
 .editor section>.ant-btn,.custom-link{margin-top:16px}
 .custom-link{display:grid;grid-template-columns:minmax(90px,1fr) minmax(140px,2fr) auto;gap:8px}
+.custom-link .ant-checkbox-wrapper,.custom-link p{grid-column:1/-1;font-size:13px}
 .game-links{gap:14px}
 .type-label{justify-content:space-between}
 .type-label .ant-btn{padding-right:0}
@@ -303,7 +304,7 @@ main>.ant-empty{margin:12vh 0}
   .tools{grid-column:1/-1;grid-row:2/3;width:100%;min-width:0;gap:8px}
   .tools .ant-input-affix-wrapper{width:auto;flex:1;min-width:0}
   .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .custom-link{grid-template-columns:minmax(0,1fr) 36px}
+  .custom-link{grid-template-columns:minmax(0,1fr) auto}
   .custom-link .ant-input:nth-child(2){grid-area:2/1/3/3}
 }
 @media(max-width:520px){

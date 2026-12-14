@@ -146,6 +146,7 @@ type ProjectSnapshot struct {
 type DirectoryLink struct {
 	Label string `bson:"label" json:"label"`
 	URL   string `bson:"url"   json:"url"`
+	Kind  string `bson:"kind,omitempty" json:"kind,omitempty"`
 }
 
 type DirectoryProject struct {

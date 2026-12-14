@@ -1,6 +1,6 @@
 // Directory metadata only. Each destination owns its data and its navigation.
 export type Category = {id:string; name:string}
-export type Entry = {label:string;url:string}
+export type Entry = {label:string;url:string;kind?:'ops'}
 export interface Project {
   id:string
   name:string
@@ -14,7 +14,7 @@ export interface Directory {
   categories:Category[]
   projects:Project[]
 }
-type Destination = Entry & {kind:'account'|'gmt'|'custom'}
+export type Destination = {label:string;url:string;kind:'account'|'gmt'|'ops'|'custom'}
 export const defaults = {
   account:(import.meta.env.VITE_ACCOUNT_PLATFORM_URL as string | undefined) || (import.meta.env.DEV ? 'http://localhost:5174' : `${location.protocol}//${location.hostname}:5174`),
   gmt:(import.meta.env.VITE_GMT_URL as string | undefined) || (import.meta.env.DEV ? 'http://127.0.0.1:7100' : `${location.protocol}//${location.hostname}:7100`)
@@ -47,8 +47,8 @@ export function destinations(p:Project):Destination[]{
       {kind:'gmt',label:'GMT',url:gameUrl(validWebUrl(p.gmtUrl)?p.gmtUrl:defaults.gmt,p)}
     )
   }
-  for(const entry of p.links){
-    if(validWebUrl(entry.url))out.push({...entry,kind:'custom'})
+  for(const entry of p.links??[]){
+    if(validWebUrl(entry.url))out.push({...entry,kind:entry.kind==='ops'?'ops':'custom'})
   }
   return out
 }

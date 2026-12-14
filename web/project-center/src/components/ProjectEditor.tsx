@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Alert, Button, Drawer, Input, Popconfirm, Select} from 'antd'
+import {Alert, Button, Checkbox, Drawer, Input, Popconfirm, Select} from 'antd'
 import {DeleteOutlined, EditOutlined, PlusOutlined, TeamOutlined, ToolOutlined} from '@ant-design/icons'
 import {validate, type Category, type Directory, type Project, type Entry} from '../store/directory'
 
@@ -11,7 +11,7 @@ type Props={
   onClose:()=>void
 }
 export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
-  const [draft,setDraft]=useState(initial)
+  const [draft,setDraft]=useState({...initial,links:initial.links??[]})
   const [error,setError]=useState('')
   const [categories,setCategories]=useState(directory.categories)
   const [typeName,setTypeName]=useState<string>()
@@ -60,7 +60,7 @@ export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
     const p={
       ...draft,category,id:draft.id.trim().toUpperCase(),name:draft.name.trim(),
       accountUrl:isGame?draft.accountUrl.trim():'',gmtUrl:isGame?draft.gmtUrl.trim():'',
-      links:draft.links.map(({label,url})=>({label:label.trim(),url:url.trim()}))
+      links:draft.links.map(({label,url,kind})=>({label:label.trim(),url:url.trim(),kind}))
     }
     const problem=validate(p)
     if(problem)return setError(problem)
@@ -121,7 +121,7 @@ export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
               onChange={e=>patch({gmtUrl:e.target.value})}/>
           </div>
         </div>:<p>填写入口名称和完整网址，点击后在新标签页打开。</p>}
-        {draft.links.map(({label,url},index)=>
+        {draft.links.map(({label,url,kind},index)=>
           <div className="custom-link" key={index}>
             <Input placeholder="入口名称" aria-label={'入口名称 '+(index+1)} maxLength={20} value={label}
               onChange={e=>changeLink(index,{label:e.target.value})}/>
@@ -130,6 +130,10 @@ export function ProjectEditor({initial,editing,directory,onSave,onClose}:Props){
             <Button type="text" icon={<DeleteOutlined/>} aria-label={'删除入口 '+(index+1)}
               disabled={!isGame&&draft.links.length===1}
               onClick={()=>patch({links:draft.links.filter((_,i)=>i!==index)})}/>
+            <Checkbox checked={kind==='ops'} onChange={e=>changeLink(index,{kind:e.target.checked?'ops':undefined})}>
+              使用 OPS 单点登录
+            </Checkbox>
+            {kind==='ops'&&<p>此地址将收到一次性登录票据，请确认它是可信的 OPS 前端地址。</p>}
           </div>)}
         <Button type="dashed" block aria-label="添加入口" icon={<PlusOutlined/>}
           onClick={()=>patch({links:[...draft.links,{label:'',url:''}]})}>添加入口</Button>

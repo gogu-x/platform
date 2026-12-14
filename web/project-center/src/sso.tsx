@@ -6,7 +6,7 @@ import {
  PlusOutlined,SearchOutlined,TeamOutlined,UserOutlined
 } from '@ant-design/icons'
 import {permissions} from './permissions'
-import type {Project} from './store/directory'
+import type {Destination,Project} from './store/directory'
 
 type User={username:string;admin:boolean;disabled:boolean;pf:string[];operators:string[];approvers:string[];permissions:string[];project_ids:string[]}
 const base=(import.meta.env.VITE_PLATFORM_API||'').replace(/\/$/,'')
@@ -25,6 +25,7 @@ async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  if(!res.ok)throw Error(
   res.status===429?'尝试次数过多，请稍后再试'
   :path==='login'?'账号或密码错误'
+  :path==='ticket'?(res.status===403?'没有该入口的访问权限':'申请登录票据失败，请重新打开入口')
   :res.status===409?'账号已存在'
   :res.status===403?'权限不足，或不能停用/取消当前登录账号的管理员权限'
   :res.status===503?'保存失败，请检查后端数据库连接状态'
@@ -113,17 +114,21 @@ export function Gate({children}:{children:ReactNode}){
   </main>
  )
 }
-export function allowed(kind:string,id:string){
- return current.admin||kind==='custom'||(kind==='account'?current.pf?.includes(id):current.operators?.includes(id)||current.approvers?.includes(id))
+export function allowed(kind:Destination['kind'],id:string){
+ if(current.admin||kind==='custom')return true
+ if(kind==='ops')return !!current.permissions?.length
+ if(kind==='account')return current.pf?.includes(id)
+ return current.operators?.includes(id)||current.approvers?.includes(id)
 }
-export async function launch(url:string,app:string,project=''){
+export async function launch(url:string,kind:Exclude<Destination['kind'],'custom'>,id:string){
  const target=window.open('about:blank','_blank')
  if(!target)return message.error('请允许打开新标签页')
  target.opener=null
  try{
   const dest=new URL(url)
   if(!['http:','https:'].includes(dest.protocol))throw Error('地址无效')
-  const {code}=await api('ticket',{app,project})
+  const app=kind==='account'?'pf':kind
+  const {code}=await api('ticket',{app,project:app==='ops'?'':id})
   dest.hash='sso='+code
   target.location.replace(dest.href)
  }catch(e){target.close();message.error(String(e))}
