@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Alert, App as AntApp, Avatar, Button, Drawer, Tooltip } from 'antd'
 import {
-  ApiOutlined, CloudServerOutlined, DeploymentUnitOutlined, FileTextOutlined, HistoryOutlined,
+  ApiOutlined, AppstoreOutlined, ArrowRightOutlined, CloudServerOutlined, DeploymentUnitOutlined, FileTextOutlined, HistoryOutlined,
   KeyOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined,
   SettingOutlined, TeamOutlined, UserAddOutlined,
 } from '@ant-design/icons'
@@ -218,7 +218,7 @@ const App = observer(function App({ c }: Props) {
   useEffect(() => {
     if (c.notice) void message.open({ key: 'feedback', content: c.notice, type: 'info' })
   }, [message, c.notice])
-  if (c.unavailable) return <ProjectRequired />
+  if (c.unavailable) return <ProjectRequired reason="unavailable" />
   return (
     <>
       <WorkspaceLayout c={c} />
@@ -227,14 +227,65 @@ const App = observer(function App({ c }: Props) {
   )
 })
 
-export function ProjectRequired() {
-  return <main style={{minHeight:'100vh',display:'grid',placeItems:'center'}}>
-    <section style={{textAlign:'center'}}>
-      <h1>请选择项目</h1>
-      <p>请从项目中心选择有效的游戏项目，再进入账号平台。</p>
-      <a href={import.meta.env.VITE_PROJECT_CENTER_URL || `${location.protocol}//${location.hostname}:5173/`}>前往项目中心</a>
-    </section>
-  </main>
+export function ProjectLoading() {
+  return (
+    <main className="gate-page">
+      <div className="gate-shell">
+        <section className="gate-card gate-loading" role="status" aria-live="polite">
+          <div className="gate-spinner" aria-hidden="true" />
+          <p>正在读取项目配置…</p>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export function ProjectRequired({ reason = 'missing' }: { reason?: 'missing' | 'unavailable' }) {
+  const centerUrl = import.meta.env.VITE_PROJECT_CENTER_URL || `${location.protocol}//${location.hostname}:5173/`
+  const unavailable = reason === 'unavailable'
+  return (
+    <main className="gate-page">
+      <div className="gate-shell">
+        <section className="gate-card" aria-labelledby="gate-heading">
+          <div className="gate-brand">
+            <div className="gate-logo"><Logo size={24} /></div>
+            <div className="gate-brand-text">
+              <b>GoTree · 账号平台</b>
+              <span>游戏项目身份与接入管理</span>
+            </div>
+          </div>
+          <div className="gate-body">
+            <div className="gate-badge" aria-hidden="true">
+              <AppstoreOutlined />
+            </div>
+            <h1 id="gate-heading">{unavailable ? '无法进入当前项目' : '请选择游戏项目'}</h1>
+            <p className="gate-desc">
+              {unavailable
+                ? '当前项目不存在、尚未获得访问授权，或登录会话已过期。请返回项目中心重新选择项目进入。'
+                : '账号平台需要绑定具体的游戏项目上下文。请从项目中心选择有效的游戏项目后再进入。'}
+            </p>
+            <ol className="gate-steps">
+              <li><span>1</span>前往项目中心并登录管理员账号</li>
+              <li><span>2</span>在目标游戏项目卡片中点击「账号平台」入口</li>
+            </ol>
+            <div className="gate-actions">
+              <a className="gate-primary" href={centerUrl}>
+                <span>前往项目中心</span>
+                <ArrowRightOutlined />
+              </a>
+              {unavailable && (
+                <button type="button" className="gate-secondary" onClick={() => location.reload()}>
+                  <ReloadOutlined />
+                  <span>重新加载</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+        <p className="gate-foot">GoTree 统一管理平台 · 如无目标项目权限请联系超级管理员</p>
+      </div>
+    </main>
+  )
 }
 
 export default App

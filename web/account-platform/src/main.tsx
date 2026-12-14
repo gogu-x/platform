@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { configure } from 'mobx'
 import { App as AntApp, ConfigProvider, type ThemeConfig } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
-import App, { ProjectRequired } from './App'
+import App, { ProjectLoading, ProjectRequired } from './App'
 import { platformApi } from './api/client'
 import { ConsoleModel } from './store/model'
 import './styles/console.css'
@@ -47,10 +47,10 @@ async function start() {
   const ids = new URLSearchParams(location.search).getAll('project')
   const id = ids[0]?.trim().toUpperCase()
   if (ids.length !== 1 || !/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(id)) {
-    root.render(<ProjectRequired />)
+    root.render(<ProjectRequired reason="missing" />)
     return
   }
-  root.render(<p role="status">正在读取项目…</p>)
+  root.render(<ProjectLoading />)
   try {
     const project = await platformApi.snapshot(id)
     if (project.id !== id) throw new Error('项目不匹配')
@@ -64,7 +64,7 @@ async function start() {
       </StrictMode>,
     )
   } catch {
-    root.render(<ProjectRequired />)
+    root.render(<ProjectRequired reason="unavailable" />)
   }
 }
 
