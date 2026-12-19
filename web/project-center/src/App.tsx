@@ -20,16 +20,13 @@ function Header({ online, projects }: { online: boolean; projects: Project[] }) 
   return (
     <header className="top-bar">
       <div className="top-bar-inner">
-        <div className="brand-group">
-          <div className="mark">
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M16 1 31 10 16 19 1 10Z" fill="#5eead4" />
-              <path d="M1 14 14 22v9L1 23z" fill="#ecfffb" />
-              <path d="M31 14 18 22v9l13-8z" fill="#14b8a6" />
-            </svg>
-            <span>GoTree</span>
-          </div>
-          <strong>项目中心</strong>
+        <div className="mark">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 1 31 10 16 19 1 10Z" fill="#5eead4" />
+            <path d="M1 14 14 22v9L1 23z" fill="#ecfffb" />
+            <path d="M31 14 18 22v9l13-8z" fill="#14b8a6" />
+          </svg>
+          <span>项目中心</span>
         </div>
         <div className="top-bar-right">
           <span className="preview" data-online={online ? 'true' : 'false'} title={online ? 'HTTP 平台已连接' : 'HTTP 平台未连接'}>

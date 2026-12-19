@@ -41,7 +41,6 @@ const Navigation = observer(function Navigation({ c }: Props) {
       <div className="mast-inner">
         <div className="wordmark">
           <Logo size={24} />
-          <span>GoTree</span>
         </div>
         <nav className="crumbs" aria-label="当前位置">
           <span>账号平台</span>
@@ -73,10 +72,7 @@ function RailBrand() {
   return (
     <div className="rail-brand">
       <Logo />
-      <span className="rail-label">
-        <b>GoTree</b>
-        <small>账号平台</small>
-      </span>
+      <b className="rail-label">账号平台</b>
     </div>
   )
 }
@@ -250,7 +246,7 @@ export function ProjectRequired({ reason = 'missing' }: { reason?: 'missing' | '
           <div className="gate-brand">
             <div className="gate-logo"><Logo size={24} /></div>
             <div className="gate-brand-text">
-              <b>GoTree · 账号平台</b>
+              <b>账号平台</b>
               <span>游戏项目身份与接入管理</span>
             </div>
           </div>
@@ -282,7 +278,7 @@ export function ProjectRequired({ reason = 'missing' }: { reason?: 'missing' | '
             </div>
           </div>
         </section>
-        <p className="gate-foot">GoTree 统一管理平台 · 如无目标项目权限请联系超级管理员</p>
+        <p className="gate-foot">如无目标项目权限，请联系超级管理员</p>
       </div>
     </main>
   )

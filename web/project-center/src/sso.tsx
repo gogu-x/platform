@@ -69,7 +69,7 @@ export function Gate({children}:{children:ReactNode}){
        <div className="auth-brand">
         <div className="auth-logo"><BrandMark/></div>
         <div className="auth-title">
-         <h1>GoTree · 项目中心</h1>
+         <h1>项目中心</h1>
          <p>统一身份认证 · 管理员登录</p>
         </div>
        </div>
